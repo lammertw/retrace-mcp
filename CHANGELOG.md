@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-07-24
+
+### Added
+- Automated test suite (25 tests): DB operations, FTS search, v1→v2 migration, project resolution, CLI flags
+- `CHANGELOG.md` for version history
+
+### Changed
+- `npx` config examples now use `retrace-mcp@latest` to prevent stale cache
+- `recall` tool description corrected: keyword FTS, not semantic/natural-language search
+- `who_knows_about` description corrected: ranked by entry count, not recency
+- `MAX_LIMIT` exported as single constant from `db.ts`; removed duplicate in `index.ts`
+
+### Fixed
+- FTS index rebuild (`rebuildFtsIfNeeded`) is now atomic via `db.transaction()`
+- `--db-path` flag now exits with error code 1 if no value is provided
+- Query limits clamped to 1–200 at both Zod and DB layers
+- N+1 project name lookups eliminated via `LEFT JOIN` on all read queries
+- v1→2 schema migration is atomic and creates `idx_entries_component` in both upgrade and fresh-install paths
+- FTS error handling narrowed: only expected FTS errors fall back to LIKE queries
+
+### Security
+- CI release pipeline split: `npm ci` and `npm run build` run in unprivileged job; privileged `publish` job only downloads pre-built artifact and runs `npm publish --ignore-scripts`
+- All GitHub Actions pinned to immutable SHAs
+- `npm publish` uses `--provenance` for SLSA attestation and `--ignore-scripts` to prevent lifecycle hooks from deleting the pre-built artifact
+- `declarationMap` disabled: no `.d.ts.map` files in published tarball
+
 ## [1.0.2] - 2025-06-15
 
 ### Fixed
@@ -32,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RETRACE_DB_PATH` environment variable support
 - Shebang for direct `npx` execution
 
+[1.0.3]: https://github.com/lammertw/retrace-mcp/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/lammertw/retrace-mcp/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/lammertw/retrace-mcp/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lammertw/retrace-mcp/releases/tag/v1.0.0

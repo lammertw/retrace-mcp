@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CHANGELOG.md` for version history
 
 ### Changed
+- Minimum Node.js version raised to **22** (required by `better-sqlite3` v13)
 - `npx` config examples now use `retrace-mcp@latest` to prevent stale cache
 - `recall` tool description corrected: keyword FTS, not semantic/natural-language search
 - `who_knows_about` description corrected: ranked by entry count, not recency

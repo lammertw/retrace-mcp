@@ -126,7 +126,7 @@ Learn more at [retrace-zeta.vercel.app](https://retrace-zeta.vercel.app)
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 22+
 
 ## License
 

@@ -103,16 +103,23 @@ export class JournalDB {
           created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
       `);
-      this.db.exec(`
-        INSERT OR IGNORE INTO projects (name)
-        SELECT DISTINCT project FROM entries WHERE project IS NOT NULL AND project != '';
-      `);
 
       const columns = this.db.pragma("table_info(entries)") as { name: string }[];
+      const hasProject = columns.some((c) => c.name === "project");
       const hasProjectId = columns.some((c) => c.name === "project_id");
+
+      if (hasProject) {
+        this.db.exec(`
+          INSERT OR IGNORE INTO projects (name)
+          SELECT DISTINCT project FROM entries WHERE project IS NOT NULL AND project != '';
+        `);
+      }
+
       if (!hasProjectId) {
         this.db.exec(`ALTER TABLE entries ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL`);
-        this.db.exec(`UPDATE entries SET project_id = (SELECT id FROM projects WHERE name = entries.project) WHERE project IS NOT NULL`);
+        if (hasProject) {
+          this.db.exec(`UPDATE entries SET project_id = (SELECT id FROM projects WHERE name = entries.project) WHERE project IS NOT NULL`);
+        }
         this.db.exec(`CREATE INDEX IF NOT EXISTS idx_entries_project_id ON entries(project_id)`);
       }
 

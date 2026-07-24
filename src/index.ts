@@ -3,6 +3,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { LocalBackend } from "./local-backend.js";
+import { MAX_LIMIT } from "./db.js";
+
+const dbPathFlagIndex = process.argv.indexOf("--db-path");
+if (dbPathFlagIndex !== -1) {
+  const maybePath = process.argv[dbPathFlagIndex + 1];
+  if (!maybePath || maybePath.startsWith("--")) {
+    console.error("Error: --db-path requires a value.");
+    process.exit(1);
+  }
+}
 
 const dbPath = process.argv.includes("--db-path")
   ? process.argv[process.argv.indexOf("--db-path") + 1]
@@ -93,7 +103,7 @@ Searches across content, people, references, components, and tags. Combine filte
     search: z.string().optional().describe("Full-text search across all fields (content, people, refs, component, tags)"),
     person: z.string().optional().describe("Filter entries mentioning a specific person"),
     component: z.string().optional().describe("Filter by system/service/component"),
-    limit: z.number().optional().describe("Max entries to return (default 50)"),
+    limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Max entries to return (default 50, max 200)"),
   },
   async (params) => {
     const entries = await backend.query(params);
@@ -217,12 +227,12 @@ server.tool(
 
 server.tool(
   "recall",
-  `Search work memory using natural language. Unlike query_journal which uses structured filters, this tool finds entries by meaning — use it for fuzzy questions like "What was that caching problem in the mobile app?" or "When did we discuss the API redesign?"
+  `Search work memory by keyword. Unlike query_journal which uses structured filters, this tool searches across all fields using full-text keyword matching — use it with specific words or names like "Redis caching" or "API redesign" or "Marcus payment".
 
-This searches across all fields (content, people, refs, components, projects, tags) using full-text matching with ranking. Best for when you don't remember exact dates, project names, or categories.`,
+Searches content, people, refs, components, projects, and tags. Best for when you don't remember exact dates, project names, or categories but do remember specific terms.`,
   {
-    query: z.string().describe("Natural language question or keywords to search for (e.g. 'caching issue Forbes mobile app', 'database migration problems')"),
-    limit: z.number().optional().describe("Max entries to return (default 20)"),
+    query: z.string().describe("Keywords to search for (e.g. 'Redis caching mobile app', 'database migration', 'Marcus payment integration')"),
+    limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Max entries to return (default 20, max 200)"),
   },
   async (params) => {
     const entries = await backend.semanticSearch(params.query, params.limit);
@@ -249,10 +259,10 @@ server.tool(
   "who_knows_about",
   `Find team members with experience in a specific topic, technology, or area. Use this to answer questions like "Who should pick up this ticket?", "Who has worked on the caching layer?", or "Who knows about the payment integration?"
 
-Analyzes logged entries to find people who have been involved in work related to the given topic, ranked by relevance and recency.`,
+Searches logged entries for matches on the topic, then aggregates by person — results are ranked by number of matching entries.`,
   {
     topic: z.string().describe("Topic, technology, component, or area to find expertise for (e.g. 'Redis caching', 'iOS networking', 'payment integration')"),
-    limit: z.number().optional().describe("Max people to return (default 10)"),
+    limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Max people to return (default 10, max 200)"),
   },
   async (params) => {
     const results = await backend.whoKnowsAbout(params.topic, params.limit);

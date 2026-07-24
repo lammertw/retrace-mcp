@@ -1,8 +1,8 @@
 # retrace-mcp
 
-**Your AI's work log — automatic, private, local.**
+**Your AI's work log — private, local, zero config.**
 
-Retrace automatically logs what you work on — decisions, bugs, people, references — as you code. All stored locally in SQLite. No account, no cloud, no data leaving your machine.
+Retrace gives your AI coding agent a persistent work log. When your agent calls the `log_entry` tool it records decisions, bugs, people, and references — all stored locally in SQLite. No account, no cloud, no data leaving your machine.
 
 Query your work history months later:
 - "What was that caching bug last month?"
@@ -22,7 +22,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "retrace": {
       "command": "npx",
-      "args": ["-y", "retrace-mcp"]
+      "args": ["-y", "retrace-mcp@latest"]
     }
   }
 }
@@ -37,7 +37,7 @@ Add to your `.vscode/mcp.json`:
   "servers": {
     "retrace": {
       "command": "npx",
-      "args": ["-y", "retrace-mcp"]
+      "args": ["-y", "retrace-mcp@latest"]
     }
   }
 }
@@ -52,34 +52,36 @@ Add to `~/.cursor/mcp.json`:
   "mcpServers": {
     "retrace": {
       "command": "npx",
-      "args": ["-y", "retrace-mcp"]
+      "args": ["-y", "retrace-mcp@latest"]
     }
   }
 }
 ```
 
-That's it. Start a coding session and Retrace will automatically begin logging your work.
+That's it. Start a coding session — when your AI agent calls the Retrace tools, your work will be logged automatically.
+
+> **Tip:** The `@latest` tag ensures `npx` always fetches the newest version instead of using a stale cache.
 
 > **Optional:** If you prefer a permanent install, run `npm install -g retrace-mcp`.
 
 ## How it works
 
 1. **Add the config** — paste the snippet above, no account needed
-2. **Code normally** — your AI agent automatically logs meaningful work entries
+2. **Code normally** — your AI agent calls `log_entry` to record meaningful work entries
 3. **Query anytime** — ask about past work, get perfect standups, find who knows what
 
-The AI logs entries proactively as you work. You never need to open an app or write anything manually.
+The AI agent calls the logging tool proactively during your session. You never need to open an app or write anything manually.
 
 ## Tools
 
 | Tool | Description |
 |------|-------------|
-| `log_entry` | Log a work memory entry (the AI calls this automatically) |
+| `log_entry` | Log a work memory entry (call this when something meaningful happens) |
 | `query_journal` | Search and filter entries by date, project, category, person, component |
-| `recall` | Natural language search across all entries |
+| `recall` | Keyword search across all entries |
 | `get_summary` | Daily summary for standups |
 | `list_projects` | List all logged projects |
-| `who_knows_about` | Find people with experience in a topic |
+| `who_knows_about` | Find people who have logged work on a topic |
 | `delete_entry` | Remove an entry by ID |
 
 ## Data storage
@@ -94,6 +96,12 @@ To use a custom path:
 
 ```bash
 retrace-mcp --db-path /path/to/my/journal.db
+```
+
+If you are using the no-install `npx` flow, run:
+
+```bash
+npx -y retrace-mcp@latest --db-path /path/to/my/journal.db
 ```
 
 Or set the environment variable:

@@ -1,0 +1,18 @@
+startCommand:
+  type: stdio
+  configSchema:
+    properties:
+      db_path:
+        type: string
+        title: Database Path (optional)
+        description: Custom path for the SQLite database file. Leave empty to use the default ~/.retrace/journal.db
+        default: ""
+  commandFunction: |-
+    (config) => ({
+      command: "npx",
+      args: [
+        "-y",
+        "retrace-mcp@latest",
+        ...(config.db_path ? ["--db-path", config.db_path] : [])
+      ]
+    })

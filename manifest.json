@@ -1,0 +1,80 @@
+{
+  "manifest_version": "0.3",
+  "name": "retrace-mcp",
+  "display_name": "Retrace",
+  "version": "1.0.3",
+  "description": "AI work journal — automatic memory for coding agents. Local SQLite, zero config.",
+  "long_description": "Retrace automatically logs what you work on as you code: decisions, bugs, people, and references. All stored locally in SQLite on your machine. No account required.\n\nQuery your work history months later:\n- \"What was that caching bug last month?\"\n- \"Who worked on the payment integration?\"\n- \"Give me a standup summary for yesterday\"\n\nPerfect for standups, project handoffs, and answering \"when did we fix that bug?\" months later.",
+  "author": {
+    "name": "Lammert Westerhoff",
+    "email": "lammert@retrace-zeta.vercel.app",
+    "url": "https://retrace-zeta.vercel.app"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lammertw/retrace-mcp.git"
+  },
+  "homepage": "https://retrace-zeta.vercel.app",
+  "documentation": "https://github.com/lammertw/retrace-mcp#readme",
+  "support": "https://github.com/lammertw/retrace-mcp/issues",
+  "keywords": ["mcp", "ai", "journal", "memory", "sqlite", "coding", "agent", "claude", "copilot"],
+  "license": "MIT",
+  "privacy_policies": ["https://retrace-zeta.vercel.app/privacy"],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/index.js"],
+      "env": {
+        "RETRACE_DB_PATH": "${user_config.db_path}"
+      }
+    }
+  },
+  "compatibility": {
+    "claude_desktop": ">=0.10.0",
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  },
+  "tools": [
+    {
+      "name": "log_entry",
+      "description": "Log a work memory entry. Call proactively when something meaningful happens."
+    },
+    {
+      "name": "query_journal",
+      "description": "Search and filter work memory entries by date, project, person, or keyword."
+    },
+    {
+      "name": "get_summary",
+      "description": "Get a summary of work done on a specific date — great for standups."
+    },
+    {
+      "name": "list_projects",
+      "description": "List all projects that have been logged in the journal."
+    },
+    {
+      "name": "delete_entry",
+      "description": "Delete a journal entry by ID."
+    },
+    {
+      "name": "recall",
+      "description": "Search work memory by keyword across all fields."
+    },
+    {
+      "name": "who_knows_about",
+      "description": "Find team members with experience in a specific topic, technology, or area."
+    }
+  ],
+  "user_config": {
+    "db_path": {
+      "type": "string",
+      "title": "Database Path (optional)",
+      "description": "Custom path for the SQLite database file. Leave empty to use the default: ~/.retrace/journal.db",
+      "required": false,
+      "default": ""
+    }
+  }
+}

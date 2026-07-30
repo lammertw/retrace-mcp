@@ -1,0 +1,11 @@
+src/
+.git/
+.github/
+docs/
+*.test.ts
+tsconfig.json
+vitest.config.ts
+.gitignore
+smithery.yaml
+node_modules/.bin/
+node_modules/.cache/

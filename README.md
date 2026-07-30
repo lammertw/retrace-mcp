@@ -113,6 +113,7 @@ You do not need to maintain a manual journal. The agent logs activity as work ha
 | `list_projects` | List all logged projects |
 | `who_knows_about` | Find people who have logged work on a topic |
 | `delete_entry` | Delete a single entry by ID |
+| `get_insights` | Analyze patterns: recurring issues, knowledge silos, productivity trends (requires ≥20 entries) |
 
 ## Cloud mode
 
@@ -165,6 +166,17 @@ Dedicated export/import commands are planned. For now, use standard SQLite tooli
 ## Requirements
 
 - Node.js 22+
+
+## Privacy Policy
+
+Retrace is **local-first**. All data stays on your machine.
+
+- **Data collection**: None. Retrace does not collect, transmit, or share any data.
+- **Storage**: All journal entries are stored in a SQLite database on your local machine (`~/.retrace/journal.db` by default). No data leaves your device.
+- **Third-party sharing**: None. No data is sent to any third party.
+- **Data retention**: Data is stored locally until you delete it. Delete `~/.retrace/journal.db` to remove all data.
+- **Cloud mode**: If you connect to the hosted cloud endpoint at `https://retrace-zeta.vercel.app/mcp`, the [cloud privacy policy](https://retrace-zeta.vercel.app/privacy) applies instead.
+- **Contact**: [GitHub Issues](https://github.com/lammertw/retrace-mcp/issues)
 
 ## Contributing
 

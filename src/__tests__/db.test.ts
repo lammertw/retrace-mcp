@@ -342,4 +342,291 @@ describe("JournalDB", () => {
       expect(queryResults).toHaveLength(2);
     });
   });
+
+  describe("getInsights", () => {
+    // Helper: seed n entries spread across the last 28 days
+    function seedEntries(db: JournalDB, n: number, overrides: Record<string, unknown> = {}) {
+      const now = new Date();
+      for (let i = 0; i < n; i++) {
+        const ts = new Date(now.getTime() - ((n - 1 - i) * 24 * 60 * 60 * 1000 * 28) / Math.max(n - 1, 1));
+        db.logEntry({
+          content: `Filler entry number ${i} about general work`,
+          category: "general",
+          timestamp: ts.toISOString().replace("T", " ").slice(0, 19),
+          ...overrides,
+        } as Parameters<JournalDB["logEntry"]>[0]);
+      }
+    }
+
+    it("returns insufficient data when fewer than 20 entries", () => {
+      const db = createDb();
+      seedEntries(db, 5);
+      const result = db.getInsights({ type: "all" });
+      expect(result.metadata.insufficientData).toBe(true);
+      expect(result.metadata.message).toContain("Insufficient data");
+      expect(result.metadata.message).toContain("5");
+      expect(result.recurringIssues).toBeUndefined();
+      expect(result.knowledgeSilos).toBeUndefined();
+      expect(result.productivity).toBeUndefined();
+    });
+
+    it("window field is populated in response", () => {
+      const db = createDb();
+      seedEntries(db, 25);
+      const result = db.getInsights({ type: "productivity" });
+      expect(result.window.from).toBeTruthy();
+      expect(result.window.to).toBeTruthy();
+      expect(result.window.totalEntries).toBe(25);
+    });
+
+    it("recurring-issues: groups 4 similar Redis debugging entries", () => {
+      const db = createDb();
+      seedEntries(db, 16);
+      const now = new Date();
+      for (let i = 0; i < 4; i++) {
+        const ts = new Date(now.getTime() - (20 - i * 3) * 24 * 60 * 60 * 1000);
+        db.logEntry({
+          content: "Redis cache TTL misconfiguration causing stale responses in production",
+          category: "debugging",
+          project: "payment-service",
+          component: "cache-layer",
+          timestamp: ts.toISOString().replace("T", " ").slice(0, 19),
+        });
+      }
+      const result = db.getInsights({ type: "recurring-issues" });
+      expect(result.recurringIssues).toBeDefined();
+      expect(result.recurringIssues!.length).toBeGreaterThanOrEqual(1);
+      expect(result.recurringIssues![0].occurrences).toBeGreaterThanOrEqual(3);
+      expect(result.recurringIssues![0].project).toBe("payment-service");
+      expect(result.recurringIssues![0].component).toBe("cache-layer");
+      expect(result.recurringIssues![0].suggestion.length).toBeGreaterThan(0);
+    });
+
+    it("recurring-issues: groups 3 similar auth-token debugging entries", () => {
+      const db = createDb();
+      seedEntries(db, 17);
+      const now = new Date();
+      for (let i = 0; i < 3; i++) {
+        const ts = new Date(now.getTime() - (25 - i * 7) * 24 * 60 * 60 * 1000);
+        db.logEntry({
+          content: "Auth token expiry refresh failing during long session not working correctly",
+          category: "debugging",
+          project: "auth-service",
+          component: "token-refresh",
+          timestamp: ts.toISOString().replace("T", " ").slice(0, 19),
+        });
+      }
+      const result = db.getInsights({ type: "recurring-issues" });
+      expect(result.recurringIssues).toBeDefined();
+      expect(result.recurringIssues!.length).toBeGreaterThanOrEqual(1);
+      expect(result.recurringIssues![0].occurrences).toBeGreaterThanOrEqual(3);
+    });
+
+    it("recurring-issues: does not flag groups with fewer than 3 entries", () => {
+      const db = createDb();
+      seedEntries(db, 20);
+      const now = new Date();
+      for (let i = 0; i < 2; i++) {
+        const ts = new Date(now.getTime() - (5 + i) * 24 * 60 * 60 * 1000);
+        db.logEntry({ content: "Redis cache failure unique issue", category: "debugging", project: "my-app", timestamp: ts.toISOString().replace("T", " ").slice(0, 19) });
+      }
+      const result = db.getInsights({ type: "recurring-issues" });
+      expect(result.recurringIssues).toEqual([]);
+    });
+
+    it("recurring-issues: returns empty array when no debugging entries exist", () => {
+      const db = createDb();
+      seedEntries(db, 20, { category: "coding" });
+      const result = db.getInsights({ type: "recurring-issues" });
+      expect(result.recurringIssues).toEqual([]);
+    });
+
+    it("knowledge-silos: flags component with 1 person as high risk", () => {
+      const db = createDb();
+      seedEntries(db, 12);
+      const now = new Date();
+      for (let i = 0; i < 10; i++) {
+        const ts = new Date(now.getTime() - (25 - i) * 24 * 60 * 60 * 1000);
+        db.logEntry({
+          content: `Payment service stripe work item ${i}`,
+          people: ["Marcus"],
+          project: "payment-service",
+          component: "stripe",
+          timestamp: ts.toISOString().replace("T", " ").slice(0, 19),
+        });
+      }
+      const result = db.getInsights({ type: "knowledge-silos" });
+      expect(result.knowledgeSilos).toBeDefined();
+      const ps = result.knowledgeSilos!.find(s => s.project === "payment-service");
+      expect(ps).toBeDefined();
+      expect(ps!.riskLevel).toBe("high");
+      expect(ps!.people).toContain("Marcus");
+    });
+
+    it("knowledge-silos: flags component with 2 people as medium risk", () => {
+      const db = createDb();
+      seedEntries(db, 12);
+      const now = new Date();
+      for (let i = 0; i < 10; i++) {
+        const ts = new Date(now.getTime() - (25 - i) * 24 * 60 * 60 * 1000);
+        db.logEntry({
+          content: `Auth service oauth work ${i}`,
+          people: ["Alice", "Bob"],
+          project: "auth-service",
+          component: "oauth",
+          timestamp: ts.toISOString().replace("T", " ").slice(0, 19),
+        });
+      }
+      const result = db.getInsights({ type: "knowledge-silos" });
+      expect(result.knowledgeSilos).toBeDefined();
+      const auth = result.knowledgeSilos!.find(s => s.project === "auth-service");
+      expect(auth).toBeDefined();
+      expect(auth!.riskLevel).toBe("medium");
+    });
+
+    it("knowledge-silos: does not flag component with 3+ people", () => {
+      const db = createDb();
+      seedEntries(db, 20);
+      const now = new Date();
+      for (let i = 0; i < 5; i++) {
+        const ts = new Date(now.getTime() - (10 - i) * 24 * 60 * 60 * 1000);
+        db.logEntry({
+          content: `Distributed work on infra ${i}`,
+          people: ["Alice", "Bob", "Carol"],
+          project: "infra",
+          component: "networking",
+          timestamp: ts.toISOString().replace("T", " ").slice(0, 19),
+        });
+      }
+      const result = db.getInsights({ type: "knowledge-silos" });
+      const infra = result.knowledgeSilos?.find(s => s.project === "infra" && s.component === "networking");
+      expect(infra).toBeUndefined();
+    });
+
+    it("knowledge-silos: notes missing people field in limitations", () => {
+      const db = createDb();
+      seedEntries(db, 22); // no people field in seedEntries
+      const result = db.getInsights({ type: "knowledge-silos" });
+      expect(result.metadata.limitations).toBeDefined();
+      expect(result.metadata.limitations!.some(l => l.toLowerCase().includes("people"))).toBe(true);
+    });
+
+    it("productivity: computes daily metrics correctly", () => {
+      const db = createDb();
+      const now = new Date();
+      for (let d = 0; d < 5; d++) {
+        const day = new Date(now.getTime() - (20 - d * 2) * 24 * 60 * 60 * 1000);
+        const dayStr = day.toISOString().replace("T", " ").slice(0, 10);
+        for (let i = 0; i < 5; i++) {
+          db.logEntry({ content: `Work day ${d} item ${i}`, timestamp: `${dayStr} 0${i + 9}:00:00` });
+        }
+      }
+      const result = db.getInsights({ type: "productivity" });
+      expect(result.productivity).toBeDefined();
+      expect(result.productivity!.metrics.totalEntries).toBe(25);
+      expect(result.productivity!.window.workingDays).toBe(5);
+      const breakdown = result.productivity!.categoryBreakdown;
+      const total = Object.values(breakdown).reduce((s, v) => s + v, 0);
+      expect(total).toBeCloseTo(1.0, 1);
+      expect(result.productivity!.observations.length).toBeGreaterThanOrEqual(1);
+      expect(result.productivity!.timing.mostProductiveDay).not.toBeNull();
+      expect(result.productivity!.timing.leastProductiveDay).not.toBeNull();
+    });
+
+    it("productivity: identifies deep work day (≤2 projects)", () => {
+      const db = createDb();
+      const now = new Date();
+      for (let d = 0; d < 5; d++) {
+        const day = new Date(now.getTime() - (20 - d * 2) * 24 * 60 * 60 * 1000);
+        const dayStr = day.toISOString().replace("T", " ").slice(0, 10);
+        for (let i = 0; i < 5; i++) {
+          db.logEntry({ content: `Deep coding ${d}-${i}`, project: "single-project", timestamp: `${dayStr} 09:0${i}:00` });
+        }
+      }
+      const result = db.getInsights({ type: "productivity" });
+      expect(result.productivity!.metrics.deepWorkDays).toBeGreaterThanOrEqual(1);
+    });
+
+    it("productivity: identifies fragmented day (≥4 projects)", () => {
+      const db = createDb();
+      seedEntries(db, 16);
+      const now = new Date();
+      const day = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
+      const dayStr = day.toISOString().replace("T", " ").slice(0, 10);
+      const projects = ["proj-a", "proj-b", "proj-c", "proj-d", "proj-e"];
+      for (const proj of projects) {
+        for (let i = 0; i < 4; i++) {
+          db.logEntry({ content: `Work on ${proj}`, project: proj, timestamp: `${dayStr} 0${i + 9}:00:00` });
+        }
+      }
+      const result = db.getInsights({ type: "productivity" });
+      expect(result.productivity!.metrics.fragmentedDays).toBeGreaterThanOrEqual(1);
+    });
+
+    it("productivity: identifies peak hours", () => {
+      const db = createDb();
+      const now = new Date();
+      for (let i = 0; i < 25; i++) {
+        const h = 9 + (i % 3); // hours 9, 10, 11
+        const day = new Date(now.getTime() - (20 - Math.floor(i / 5)) * 24 * 60 * 60 * 1000);
+        const dayStr = day.toISOString().replace("T", " ").slice(0, 10);
+        db.logEntry({ content: `Morning entry ${i}`, timestamp: `${dayStr} ${String(h).padStart(2, "0")}:00:00` });
+      }
+      const result = db.getInsights({ type: "productivity" });
+      expect([9, 10, 11]).toContain(result.productivity!.timing.peakHours[0]);
+    });
+
+    it("productivity: category breakdown matches actual distribution", () => {
+      const db = createDb();
+      const now = new Date();
+      // 10 coding (2 days x 5), 5 debugging, 5 reviewing = 20 total
+      for (let d = 0; d < 2; d++) {
+        const day = new Date(now.getTime() - (18 - d * 2) * 24 * 60 * 60 * 1000);
+        const dayStr = day.toISOString().replace("T", " ").slice(0, 10);
+        for (let i = 0; i < 5; i++) {
+          db.logEntry({ content: `Coding task ${d}-${i}`, category: "coding", timestamp: `${dayStr} 09:00:00` });
+        }
+      }
+      const now2 = new Date();
+      const day5 = new Date(now2.getTime() - 2 * 24 * 60 * 60 * 1000);
+      const d5Str = day5.toISOString().replace("T", " ").slice(0, 10);
+      for (let j = 0; j < 5; j++) {
+        db.logEntry({ content: `Debug ${j}`, category: "debugging", timestamp: `${d5Str} 09:0${j}:00` });
+        db.logEntry({ content: `Review ${j}`, category: "reviewing", timestamp: `${d5Str} 14:0${j}:00` });
+      }
+      const result = db.getInsights({ type: "productivity" });
+      const bd = result.productivity!.categoryBreakdown;
+      expect(bd["coding"]).toBeCloseTo(0.5, 1);
+      expect(bd["debugging"]).toBeCloseTo(0.25, 1);
+      expect(bd["reviewing"]).toBeCloseTo(0.25, 1);
+    });
+
+    it("type: all returns all three sections", () => {
+      const db = createDb();
+      seedEntries(db, 20);
+      const now = new Date();
+      for (let i = 0; i < 5; i++) {
+        const ts = new Date(now.getTime() - (10 - i) * 24 * 60 * 60 * 1000);
+        db.logEntry({ content: `Extra entry with people ${i}`, people: ["Charlie"], project: "side-project", timestamp: ts.toISOString().replace("T", " ").slice(0, 19) });
+      }
+      const result = db.getInsights({ type: "all" });
+      expect(Array.isArray(result.recurringIssues)).toBe(true);
+      expect(Array.isArray(result.knowledgeSilos)).toBe(true);
+      expect(result.productivity).toBeDefined();
+      expect(result.productivity!.metrics).toBeDefined();
+    });
+
+    it("project filter scopes results to specified project", () => {
+      const db = createDb();
+      const now = new Date();
+      for (let i = 0; i < 25; i++) {
+        const ts = new Date(now.getTime() - (25 - i) * 24 * 60 * 60 * 1000);
+        db.logEntry({ content: `Project A entry ${i}`, project: "project-a", timestamp: ts.toISOString().replace("T", " ").slice(0, 19) });
+        db.logEntry({ content: `Project B entry ${i}`, project: "project-b", timestamp: ts.toISOString().replace("T", " ").slice(0, 19) });
+      }
+      const result = db.getInsights({ type: "productivity", project: "project-a" });
+      expect(result.productivity).toBeDefined();
+      expect(result.productivity!.metrics.totalEntries).toBeLessThanOrEqual(25);
+    });
+  });
 });

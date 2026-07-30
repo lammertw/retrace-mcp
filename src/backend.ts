@@ -1,4 +1,4 @@
-import { JournalEntry, Project } from "./db.js";
+import { JournalEntry, Project, InsightsParams, InsightsResult } from "./db.js";
 
 export interface JournalBackend {
   logEntry(params: {
@@ -37,4 +37,6 @@ export interface JournalBackend {
   listProjects(): Promise<Project[]>;
 
   deleteEntry(id: number): Promise<boolean>;
+
+  getInsights(params: InsightsParams): Promise<InsightsResult>;
 }

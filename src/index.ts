@@ -3,6 +3,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { LocalBackend } from "./local-backend.js";
+import { ApiBackend } from "./api-backend.js";
+import { JournalBackend } from "./backend.js";
 import { MAX_LIMIT } from "./db.js";
 
 const dbPathFlagIndex = process.argv.indexOf("--db-path");
@@ -41,7 +43,10 @@ Environment variables:
   process.exit(0);
 }
 
-const backend = new LocalBackend(dbPath);
+const backend: JournalBackend =
+  process.env.RETRACE_API_URL && process.env.RETRACE_API_TOKEN
+    ? new ApiBackend({ apiUrl: process.env.RETRACE_API_URL, token: process.env.RETRACE_API_TOKEN })
+    : new LocalBackend(dbPath);
 
 const pkg = require("../package.json");
 const server = new McpServer({
@@ -77,6 +82,7 @@ Write entries as if helping your future self recall this 3 months from now. Incl
     component: z.string().optional().describe("Specific system, service, or component affected (e.g. 'cache-layer', 'auth-service', 'iOS-networking')"),
     source: z.string().optional().describe("Source agent (e.g. 'copilot', 'cursor', 'manual')"),
   },
+  { title: "Log Entry", readOnlyHint: false, destructiveHint: false },
   async (params) => {
     const entry = await backend.logEntry(params);
     return {
@@ -105,6 +111,7 @@ Searches across content, people, references, components, and tags. Combine filte
     component: z.string().optional().describe("Filter by system/service/component"),
     limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Max entries to return (default 50, max 200)"),
   },
+  { title: "Query Journal", readOnlyHint: true },
   async (params) => {
     const entries = await backend.query(params);
     return {
@@ -134,6 +141,7 @@ server.tool(
       .string()
       .describe("Date to summarize (YYYY-MM-DD). Use 'today' or 'yesterday' as shortcuts."),
   },
+  { title: "Get Summary", readOnlyHint: true },
   async (params) => {
     let date = params.date;
     const now = new Date();
@@ -188,6 +196,7 @@ server.tool(
   "list_projects",
   "List all projects that have been logged in the journal.",
   {},
+  { title: "List Projects", readOnlyHint: true },
   async () => {
     const projects = await backend.listProjects();
     return {
@@ -210,6 +219,7 @@ server.tool(
   {
     id: z.number().describe("Entry ID to delete"),
   },
+  { title: "Delete Entry", readOnlyHint: false, destructiveHint: true },
   async (params) => {
     const deleted = await backend.deleteEntry(params.id);
     return {
@@ -234,6 +244,7 @@ Searches content, people, refs, components, projects, and tags. Best for when yo
     query: z.string().describe("Keywords to search for (e.g. 'Redis caching mobile app', 'database migration', 'Marcus payment integration')"),
     limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Max entries to return (default 20, max 200)"),
   },
+  { title: "Recall", readOnlyHint: true },
   async (params) => {
     const entries = await backend.semanticSearch(params.query, params.limit);
     return {
@@ -264,6 +275,7 @@ Searches logged entries for matches on the topic, then aggregates by person — 
     topic: z.string().describe("Topic, technology, component, or area to find expertise for (e.g. 'Redis caching', 'iOS networking', 'payment integration')"),
     limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("Max people to return (default 10, max 200)"),
   },
+  { title: "Who Knows About", readOnlyHint: true },
   async (params) => {
     const results = await backend.whoKnowsAbout(params.topic, params.limit);
     return {
@@ -287,12 +299,44 @@ Searches logged entries for matches on the topic, then aggregates by person — 
   }
 );
 
+server.tool(
+  "get_insights",
+  `Analyze accumulated work journal entries to surface patterns and insights. Use this to understand recurring problems, identify knowledge gaps on your team, and understand your productivity habits.
+
+Insight types:
+- **recurring-issues** — Find debugging problems that keep coming back (3+ similar entries). Use when you suspect a systemic issue. Requires at least a few weeks of debugging entries.
+- **knowledge-silos** — Identify components or projects where only 1–2 people have logged work (bus factor risk). Requires entries with the 'people' field populated.
+- **productivity** — Analyze your work patterns: deep work vs. fragmented days, peak productivity hours, category breakdown (coding vs. debugging vs. reviewing), and actionable observations.
+- **all** — Run all three analyses in one call.
+
+Requires at least 20 entries in the analysis window. Defaults to the last 30 days. Scope to a specific project with the 'project' parameter.`,
+  {
+    type: z.enum(["recurring-issues", "knowledge-silos", "productivity", "all"]).describe("Type of analysis to run"),
+    project: z.string().optional().describe("Scope analysis to a specific project name"),
+    from: z.string().optional().describe("Analysis window start (ISO 8601, default: 30 days ago)"),
+    to: z.string().optional().describe("Analysis window end (ISO 8601, default: now)"),
+  },
+  { title: "Get Insights", readOnlyHint: true },
+  async (params) => {
+    const result = await backend.getInsights(params);
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  }
+);
+
 // --- Start ---
 
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`Retrace v${pkg.version} — logging to ${dbPath || "~/.retrace/journal.db"}`);
+  const mode = process.env.RETRACE_API_URL && process.env.RETRACE_API_TOKEN ? "cloud" : "local";
+  console.error(`Retrace v${pkg.version} — ${mode} mode — logging to ${mode === "local" ? (dbPath || "~/.retrace/journal.db") : process.env.RETRACE_API_URL}`);
 }
 
 main().catch((err) => {

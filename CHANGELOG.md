@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-07-29
+
+### Added
+- `get_insights` tool: analyze recurring issues, knowledge silos, and productivity patterns (requires ≥20 entries in window)
+- Cloud mode support via `RETRACE_API_URL` + `RETRACE_API_TOKEN` environment variables (`ApiBackend` class)
+- `POST /api/entries/insights` endpoint in cloud/web mode
+- `InsightsParams`, `InsightsResult`, `RecurringIssue`, `KnowledgeSilo`, `ProductivityResult` types exported from package
+
 ## [1.0.3] - 2026-07-24
 
 ### Added

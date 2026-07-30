@@ -1,4 +1,4 @@
-import { JournalDB, JournalEntry, Project } from "./db.js";
+import { JournalDB, JournalEntry, Project, InsightsParams, InsightsResult } from "./db.js";
 import { JournalBackend } from "./backend.js";
 
 export class LocalBackend implements JournalBackend {
@@ -57,5 +57,9 @@ export class LocalBackend implements JournalBackend {
 
   async deleteEntry(id: number): Promise<boolean> {
     return this.db.deleteEntry(id);
+  }
+
+  async getInsights(params: InsightsParams): Promise<InsightsResult> {
+    return this.db.getInsights(params);
   }
 }

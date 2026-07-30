@@ -159,9 +159,37 @@ RETRACE_DB_PATH=/path/to/my/journal.db
 cp ~/.retrace/journal.db ~/.retrace/journal.backup.db
 ```
 
-### Export format
+### Export to JSONL
 
-Dedicated export/import commands are planned. For now, use standard SQLite tooling for exports and backups.
+Export all entries as newline-delimited JSON (compatible with the cloud import tool):
+
+```bash
+# Export all entries
+npx retrace-mcp@latest export > retrace-export.jsonl
+
+# Export with date range
+npx retrace-mcp@latest export --from 2024-01-01 --to 2024-12-31 > 2024.jsonl
+
+# Export a specific project
+npx retrace-mcp@latest export --project my-project > my-project.jsonl
+```
+
+The export writes one JSON object per line to stdout. A summary (entry count) is written to stderr. Use `--db-path` to export from a non-default database path.
+
+### Migrate to Cloud
+
+To move your local journal to the [Retrace cloud](https://retrace-zeta.vercel.app):
+
+1. Export: `npx retrace-mcp@latest export > retrace-export.jsonl`
+2. Convert: `jq -s '.' retrace-export.jsonl > retrace-import.json`
+3. Upload via the [dashboard import page](https://retrace-zeta.vercel.app/dashboard/import) or the API:
+
+```bash
+curl -X POST https://retrace-zeta.vercel.app/api/entries/import \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d @retrace-import.json
+```
 
 ## Requirements
 

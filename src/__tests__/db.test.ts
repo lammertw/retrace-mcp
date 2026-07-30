@@ -273,6 +273,101 @@ describe("JournalDB", () => {
     });
   });
 
+  describe("exportAll", () => {
+    it("returns all entries with no limit", () => {
+      const db = createDb();
+      for (let i = 0; i < 5; i++) {
+        db.logEntry({ content: `Entry ${i}` });
+      }
+      const entries = db.exportAll();
+      expect(entries).toHaveLength(5);
+    });
+
+    it("returns entries ordered ascending by timestamp", () => {
+      const db = createDb();
+      db.logEntry({ content: "Later entry", timestamp: "2025-06-15 14:00:00" });
+      db.logEntry({ content: "Earlier entry", timestamp: "2025-06-15 09:00:00" });
+
+      const entries = db.exportAll();
+      expect(entries[0].content).toBe("Earlier entry");
+      expect(entries[1].content).toBe("Later entry");
+    });
+
+    it("filters by from date", () => {
+      const db = createDb();
+      db.logEntry({ content: "Old", timestamp: "2025-01-01 10:00:00" });
+      db.logEntry({ content: "New", timestamp: "2025-06-15 10:00:00" });
+
+      const entries = db.exportAll({ from: "2025-06-01" });
+      expect(entries).toHaveLength(1);
+      expect(entries[0].content).toBe("New");
+    });
+
+    it("filters by to date", () => {
+      const db = createDb();
+      db.logEntry({ content: "Old", timestamp: "2025-01-01 10:00:00" });
+      db.logEntry({ content: "New", timestamp: "2025-06-15 10:00:00" });
+
+      const entries = db.exportAll({ to: "2025-03-01" });
+      expect(entries).toHaveLength(1);
+      expect(entries[0].content).toBe("Old");
+    });
+
+    it("filters by project", () => {
+      const db = createDb();
+      db.logEntry({ content: "Alpha work", project: "alpha" });
+      db.logEntry({ content: "Beta work", project: "beta" });
+      db.logEntry({ content: "No project" });
+
+      const entries = db.exportAll({ project: "alpha" });
+      expect(entries).toHaveLength(1);
+      expect(entries[0].content).toBe("Alpha work");
+    });
+
+    it("returns empty array when no entries match", () => {
+      const db = createDb();
+      db.logEntry({ content: "Some entry", timestamp: "2025-01-01 10:00:00" });
+
+      const entries = db.exportAll({ from: "2025-12-01" });
+      expect(entries).toHaveLength(0);
+    });
+
+    it("returns all fields correctly", () => {
+      const db = createDb();
+      db.logEntry({
+        content: "Full entry",
+        category: "debugging",
+        project: "my-app",
+        tags: ["tag1", "tag2"],
+        people: ["Alice"],
+        refs: ["JIRA-1"],
+        component: "auth",
+        source: "agent",
+      });
+
+      const entries = db.exportAll();
+      expect(entries).toHaveLength(1);
+      const e = entries[0];
+      expect(e.content).toBe("Full entry");
+      expect(e.category).toBe("debugging");
+      expect(e.project).toBe("my-app");
+      expect(e.tags).toBe("tag1,tag2");
+      expect(e.people).toBe("Alice");
+      expect(e.refs).toBe("JIRA-1");
+      expect(e.component).toBe("auth");
+    });
+
+    it("exports more entries than MAX_LIMIT", () => {
+      const db = createDb();
+      // Add more entries than the 200 query limit
+      for (let i = 0; i < 205; i++) {
+        db.logEntry({ content: `Entry ${i}` });
+      }
+      const entries = db.exportAll();
+      expect(entries).toHaveLength(205);
+    });
+  });
+
   describe("v1 to v2 migration", () => {
     it("migrates v1 schema with project text column to v2 with projects table", () => {
       const dbPath = tmpDbPath();

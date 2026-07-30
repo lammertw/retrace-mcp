@@ -578,6 +578,42 @@ export class JournalDB {
     return info.changes > 0;
   }
 
+  exportAll(params?: { from?: string; to?: string; project?: string }): JournalEntry[] {
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (params?.from) {
+      conditions.push("e.timestamp >= ?");
+      values.push(params.from);
+    }
+    if (params?.to) {
+      conditions.push("e.timestamp <= ?");
+      values.push(params.to);
+    }
+    if (params?.project) {
+      conditions.push("p.name = ?");
+      values.push(params.project);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rows = this.db.prepare(`
+      SELECT
+        e.id,
+        e.timestamp,
+        e.category,
+        p.name AS project,
+        e.content,
+        e.tags,
+        e.source,
+        e.people,
+        e.refs,
+        e.component
+      FROM entries e
+      LEFT JOIN projects p ON e.project_id = p.id
+      ${where}
+      ORDER BY e.timestamp ASC
+    `).all(...values) as JournalEntryRow[];
+    return rows.map(r => this.toJournalEntry(r));
+  }
+
   // ─── Pattern detection ──────────────────────────────────────────────────────
 
   private static readonly INSIGHTS_LOCAL_LIMIT = 200;

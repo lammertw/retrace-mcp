@@ -31,6 +31,16 @@ if (process.argv.includes("--help")) {
 
 Usage:
   retrace-mcp [options]
+  retrace-mcp export [export-options]
+
+Commands:
+  export            Export all entries to JSONL (stdout). Local mode only.
+
+Export options:
+  --format jsonl    Output format (only jsonl supported)
+  --from <date>     Filter entries from this date (ISO 8601 or YYYY-MM-DD)
+  --to <date>       Filter entries up to this date (ISO 8601 or YYYY-MM-DD)
+  --project <name>  Filter entries for a specific project
 
 Options:
   --db-path <path>  Path to SQLite database (default: ~/.retrace/journal.db)
@@ -39,6 +49,11 @@ Options:
 
 Environment variables:
   RETRACE_DB_PATH   Alternative to --db-path
+
+Examples:
+  npx retrace-mcp@latest export > backup.jsonl
+  npx retrace-mcp@latest export --from 2024-01-01 --to 2024-12-31 > 2024.jsonl
+  npx retrace-mcp@latest export --project my-project > project.jsonl
 `);
   process.exit(0);
 }
@@ -47,6 +62,52 @@ const backend: JournalBackend =
   process.env.RETRACE_API_URL && process.env.RETRACE_API_TOKEN
     ? new ApiBackend({ apiUrl: process.env.RETRACE_API_URL, token: process.env.RETRACE_API_TOKEN })
     : new LocalBackend(dbPath);
+
+// ─── Export subcommand ────────────────────────────────────────────────────────
+if (process.argv[2] === "export") {
+  const args = process.argv.slice(3);
+  const formatIdx = args.indexOf("--format");
+  const format = formatIdx !== -1 ? args[formatIdx + 1] : "jsonl";
+
+  if (format !== "jsonl") {
+    console.error(`Error: unsupported format "${format}". Only "jsonl" is supported.`);
+    process.exit(1);
+  }
+
+  const fromIdx = args.indexOf("--from");
+  const toIdx = args.indexOf("--to");
+  const projectIdx = args.indexOf("--project");
+  const exportParams: { from?: string; to?: string; project?: string } = {};
+  if (fromIdx !== -1) {
+    const val = args[fromIdx + 1];
+    if (!val || val.startsWith("--")) { console.error("Error: --from requires a value."); process.exit(1); }
+    exportParams.from = val;
+  }
+  if (toIdx !== -1) {
+    const val = args[toIdx + 1];
+    if (!val || val.startsWith("--")) { console.error("Error: --to requires a value."); process.exit(1); }
+    exportParams.to = val;
+  }
+  if (projectIdx !== -1) {
+    const val = args[projectIdx + 1];
+    if (!val || val.startsWith("--")) { console.error("Error: --project requires a value."); process.exit(1); }
+    exportParams.project = val;
+  }
+
+  if (!(backend instanceof LocalBackend)) {
+    console.error("Error: export is only supported in local mode. Cloud users can export from the dashboard.");
+    process.exit(1);
+  }
+
+  (async () => {
+    const entries = await backend.exportAll(exportParams);
+    for (const entry of entries) {
+      process.stdout.write(JSON.stringify(entry) + "\n");
+    }
+    console.error(`Exported ${entries.length} entries.`);
+    process.exit(0);
+  })();
+} else {
 
 const pkg = require("../package.json");
 const server = new McpServer({
@@ -343,3 +404,4 @@ main().catch((err) => {
   console.error("Fatal error:", err);
   process.exit(1);
 });
+}

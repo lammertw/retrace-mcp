@@ -59,6 +59,10 @@ export class LocalBackend implements JournalBackend {
     return this.db.deleteEntry(id);
   }
 
+  async exportAll(params?: { from?: string; to?: string; project?: string }): Promise<JournalEntry[]> {
+    return this.db.exportAll(params);
+  }
+
   async getInsights(params: InsightsParams): Promise<InsightsResult> {
     return this.db.getInsights(params);
   }

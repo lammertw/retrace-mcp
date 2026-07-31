@@ -48,6 +48,39 @@ describe("JournalDB", () => {
 
       raw.close();
     });
+
+    it("migrates v1 database (project TEXT column, no FTS) to v2 without crashing", () => {
+      const dbPath = tmpDbPath();
+      dbPaths.push(dbPath);
+
+      // Simulate a v1 database: entries table with 'project' TEXT, no _meta, no entries_fts
+      const raw = new Database(dbPath);
+      raw.exec(`
+        CREATE TABLE entries (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+          category TEXT NOT NULL DEFAULT 'general',
+          project TEXT,
+          content TEXT NOT NULL,
+          tags TEXT,
+          source TEXT NOT NULL DEFAULT 'manual',
+          people TEXT,
+          refs TEXT,
+          component TEXT
+        );
+        INSERT INTO entries (content, project) VALUES ('old entry', 'legacy-project');
+      `);
+      raw.close();
+
+      // Opening JournalDB must not throw even though entries_fts doesn't exist yet
+      expect(() => new JournalDB(dbPath)).not.toThrow();
+
+      // After migration: FTS should exist and be queryable
+      const db = new JournalDB(dbPath);
+      const results = db.semanticSearch("legacy");
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].project).toBe("legacy-project");
+    });
   });
 
   describe("logEntry", () => {

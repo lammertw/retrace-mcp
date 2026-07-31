@@ -256,6 +256,14 @@ export class JournalDB {
         this.db.exec(`CREATE INDEX IF NOT EXISTS idx_entries_project_id ON entries(project_id)`);
         this.db.exec(`CREATE INDEX IF NOT EXISTS idx_entries_component ON entries(component)`);
 
+        // Create FTS table if it doesn't exist (v1 databases never had one).
+        this.db.exec(`
+          CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(
+            content, project, tags, people, refs, component,
+            content_rowid=id
+          );
+        `);
+
         this.setSchemaVersion(2);
         this.db.exec("COMMIT");
       } catch (err) {

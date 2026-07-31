@@ -215,8 +215,8 @@ export class JournalDB {
           );
         `);
 
-        this.setSchemaVersion(2);
-        version = 2;
+        this.setSchemaVersion(3);
+        version = 3;
       }
     }
 

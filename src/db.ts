@@ -735,6 +735,7 @@ export class JournalDB {
       LEFT JOIN projects p ON e.project_id = p.id
       WHERE ${conditions.join(" AND ")}
       ORDER BY e.timestamp DESC
+      LIMIT ${JournalDB.INSIGHTS_LOCAL_LIMIT}
     `).all(...values) as JournalEntryRow[];
     const entries = rows.map(r => this.toJournalEntry(r));
 
@@ -962,6 +963,9 @@ export class JournalDB {
       ).get(from, to) as { cnt: number }).cnt;
       if (hasPeople === 0) {
         limitations.push("Knowledge silo detection requires entries with the people field populated");
+      }
+      if (cnt >= JournalDB.INSIGHTS_LOCAL_LIMIT) {
+        limitations.push(`Knowledge silo analysis capped at ${JournalDB.INSIGHTS_LOCAL_LIMIT} entries; some silos may be incomplete`);
       }
       limitations.push("Note: 'excluding the user themselves' is not applied — all named people in entries are counted");
     }

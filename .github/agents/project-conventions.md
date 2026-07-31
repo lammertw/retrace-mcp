@@ -70,6 +70,22 @@ When copying agents to a new project, **this is the only file you need to custom
 - Verify CLI helper flags still work: `--help`, `--version`, `--db-path`
 - Before release, ensure `dist/` output is regenerated from current `src/`.
 
+## Release Process
+
+Publishing to npm is **fully automated via GitHub Actions** — never run `npm publish` manually.
+
+Steps to release a new version:
+1. Update `CHANGELOG.md`: move `[Unreleased]` entries into a new `[x.y.z] - YYYY-MM-DD` section.
+2. Bump `"version"` in `package.json` to the new version.
+3. Commit: `git commit -m "chore: release x.y.z"` and push to `main`.
+4. **Create a GitHub Release** using the GitHub MCP tool `mcp_github_mcp_se_create_release`:
+   - `owner`: `lammertw`, `repo`: `retrace-mcp`
+   - `tag_name`: `vx.y.z`, `name`: `x.y.z`
+   - `body`: the CHANGELOG section for this version (markdown)
+   - `draft`: `false`, `prerelease`: `false`
+
+The `ci.yml` workflow triggers on `release: published`, builds in an unprivileged job, then publishes to npm using OIDC Trusted Publishing (no npm token required).
+
 ## Affected Areas Checklist
 
 When planning or reviewing features in this repository, check impact on:

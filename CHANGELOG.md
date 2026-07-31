@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-07-31
+
 ### Added
+- `get_insights` tool: analyze recurring issues, knowledge silos, and productivity patterns (requires ≥20 entries in window)
+- Cloud mode support via `RETRACE_API_URL` + `RETRACE_API_TOKEN` environment variables (`ApiBackend` class)
+- `POST /api/entries/insights` endpoint in cloud/web mode
+- `InsightsParams`, `InsightsResult`, `RecurringIssue`, `KnowledgeSilo`, `ProductivityResult` types exported from package
 - `export` CLI subcommand: writes all entries as JSONL to stdout
   - Flags: `--format jsonl` (default), `--from <date>`, `--to <date>`, `--project <name>`
   - Flag values validated (must not be empty or another flag)
@@ -15,14 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `--help` updated with `Commands` section, all export flags, and usage examples
 - `JournalDB.exportAll()`: queries all entries without `MAX_LIMIT` cap, ordered ASC by timestamp
 - `LocalBackend.exportAll()`: thin delegation for CLI use
-
-## [1.1.0] - 2026-07-29
-
-### Added
-- `get_insights` tool: analyze recurring issues, knowledge silos, and productivity patterns (requires ≥20 entries in window)
-- Cloud mode support via `RETRACE_API_URL` + `RETRACE_API_TOKEN` environment variables (`ApiBackend` class)
-- `POST /api/entries/insights` endpoint in cloud/web mode
-- `InsightsParams`, `InsightsResult`, `RecurringIssue`, `KnowledgeSilo`, `ProductivityResult` types exported from package
 
 ## [1.0.3] - 2026-07-24
 

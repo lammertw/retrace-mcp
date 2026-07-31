@@ -270,7 +270,7 @@ export class JournalDB {
   private rebuildFtsIfNeeded(): void {
     const ftsCount = (this.db.prepare("SELECT COUNT(*) as cnt FROM entries_fts").get() as { cnt: number }).cnt;
     const entryCount = (this.db.prepare("SELECT COUNT(*) as cnt FROM entries").get() as { cnt: number }).cnt;
-    if (ftsCount < entryCount) {
+    if (ftsCount !== entryCount) {
       this.db.transaction(() => {
         this.db.exec("DELETE FROM entries_fts");
         this.db.exec(`
@@ -571,11 +571,14 @@ export class JournalDB {
   }
 
   deleteEntry(id: number): boolean {
-    const info = this.db.prepare("DELETE FROM entries WHERE id = ?").run(id);
-    if (info.changes > 0) {
-      this.db.prepare("DELETE FROM entries_fts WHERE rowid = ?").run(id);
-    }
-    return info.changes > 0;
+    const doDelete = this.db.transaction((entryId: number) => {
+      const info = this.db.prepare("DELETE FROM entries WHERE id = ?").run(entryId);
+      if (info.changes > 0) {
+        this.db.prepare("DELETE FROM entries_fts WHERE rowid = ?").run(entryId);
+      }
+      return info.changes > 0;
+    });
+    return doDelete(id);
   }
 
   exportAll(params?: { from?: string; to?: string; project?: string }): JournalEntry[] {

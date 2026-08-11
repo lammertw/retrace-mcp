@@ -92,6 +92,24 @@ Add to `~/.cursor/mcp.json`:
 }
 ```
 
+### Grok Build
+
+Add via CLI (writes to `~/.grok/config.toml`):
+
+```bash
+grok mcp add retrace -- npx -y retrace-mcp@latest
+```
+
+Or add manually to `~/.grok/config.toml`:
+
+```toml
+[mcp_servers.retrace]
+command = "npx"
+args = ["-y", "retrace-mcp@latest"]
+```
+
+Then add the Retrace instructions to your project's `AGENTS.md` so Grok uses the tools proactively — see [Grok Build instructions](#grok-build-instructions).
+
 Tip: use `@latest` so `npx` does not reuse a stale cached version.
 
 ## How it works
@@ -114,6 +132,26 @@ You do not need to maintain a manual journal. The agent logs activity as work ha
 | `who_knows_about` | Find people who have logged work on a topic |
 | `delete_entry` | Delete a single entry by ID |
 | `get_insights` | Analyze patterns: recurring issues, knowledge silos, productivity trends (requires ≥20 entries) |
+
+## Grok Build instructions
+
+After [configuring the MCP server](#grok-build), add the following to your project's `AGENTS.md` so Grok Build uses Retrace proactively:
+
+```markdown
+## Retrace (work journal)
+
+Retrace MCP is connected. Use it to maintain a persistent work memory:
+
+- Call `log_entry` after completing meaningful work: bugs fixed, decisions made, approaches tried, people involved, references used. Log once per meaningful task or decision — not every file edit.
+- Call `get_summary` when the user asks for a standup, daily summary, or "what did I do today/yesterday".
+- Call `query_journal` or `recall` when the user asks about past work, a bug from last week, or who worked on something.
+- Call `who_knows_about` when the user asks who has context on a topic or component.
+- Do not ask the user before logging — just log when it makes sense.
+
+A good `log_entry` includes: what was done, why, any key decision made, and the project name.
+```
+
+Copy the block above as-is, or adjust the wording to your team's style.
 
 ## Cloud mode
 

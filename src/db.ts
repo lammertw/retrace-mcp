@@ -578,6 +578,173 @@ export class JournalDB {
       .all() as Project[];
   }
 
+  createProject(name: string, description?: string): Project | null {
+    const existing = this.db.prepare("SELECT id FROM projects WHERE name = ?").get(name) as { id: number } | undefined;
+    if (existing) return null;
+    const info = this.db.prepare("INSERT INTO projects (name, description) VALUES (?, ?)").run(name, description || null);
+    return this.db.prepare("SELECT * FROM projects WHERE id = ?").get(info.lastInsertRowid) as Project;
+  }
+
+  editEntry(
+    id: number,
+    params: Partial<{
+      content: string;
+      category: string;
+      project: string;
+      tags: string[];
+      people: string[];
+      refs: string[];
+      component: string;
+      source: string;
+    }>
+  ): JournalEntry | null {
+    const row = this.db.prepare(`
+      SELECT
+        e.id,
+        e.timestamp,
+        e.category,
+        p.name AS project,
+        e.content,
+        e.tags,
+        e.source,
+        e.people,
+        e.refs,
+        e.component,
+        e.project_id
+      FROM entries e
+      LEFT JOIN projects p ON e.project_id = p.id
+      WHERE e.id = ?
+    `).get(id) as (JournalEntryRow & { project_id: number | null }) | undefined;
+    if (!row) return null;
+
+    const content = params.content ?? row.content;
+    const category = params.category ?? row.category;
+    const source = params.source ?? row.source;
+    const projectName = params.project !== undefined ? (params.project || null) : row.project;
+    const tagsStr = params.tags !== undefined ? (params.tags.length ? params.tags.join(",") : null) : row.tags;
+    const peopleStr = params.people !== undefined ? (params.people.length ? params.people.join(",") : null) : row.people;
+    const refsStr = params.refs !== undefined ? (params.refs.length ? params.refs.join(",") : null) : row.refs;
+    const component = params.component !== undefined ? (params.component || null) : row.component;
+
+    let projectId: number | null = row.project_id;
+    if (params.project !== undefined) {
+      projectId = params.project ? this.resolveProjectId(params.project) : null;
+    }
+
+    this.db.prepare(`
+      UPDATE entries
+      SET content = ?, category = ?, project_id = ?, tags = ?, source = ?, people = ?, refs = ?, component = ?
+      WHERE id = ?
+    `).run(content, category, projectId, tagsStr, source, peopleStr, refsStr, component, id);
+
+    this.db.prepare("DELETE FROM entries_fts WHERE rowid = ?").run(id);
+    this.db.prepare(`
+      INSERT INTO entries_fts (rowid, content, project, tags, people, refs, component)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, content, projectName || "", tagsStr || "", peopleStr || "", refsStr || "", component || "");
+
+    const updated = this.db.prepare(`
+      SELECT
+        e.id,
+        e.timestamp,
+        e.category,
+        p.name AS project,
+        e.content,
+        e.tags,
+        e.source,
+        e.people,
+        e.refs,
+        e.component
+      FROM entries e
+      LEFT JOIN projects p ON e.project_id = p.id
+      WHERE e.id = ?
+    `).get(id) as JournalEntryRow;
+    return this.toJournalEntry(updated);
+  }
+
+  getRelevantContext(params: {
+    description: string;
+    project?: string;
+    component?: string;
+  }): JournalEntry[] {
+    const searchTerms = params.description
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3);
+    if (searchTerms.length === 0) return [];
+
+    const ftsQuery = searchTerms.map((w) => `"${w}"*`).join(" OR ");
+    let rows: JournalEntryRow[];
+    try {
+      rows = this.db.prepare(`
+        SELECT
+          e.id,
+          e.timestamp,
+          e.category,
+          p.name AS project,
+          e.content,
+          e.tags,
+          e.source,
+          e.people,
+          e.refs,
+          e.component
+        FROM entries e
+        LEFT JOIN projects p ON e.project_id = p.id
+        JOIN entries_fts fts ON e.id = fts.rowid
+        WHERE entries_fts MATCH ?
+        ORDER BY e.timestamp DESC
+        LIMIT 100
+      `).all(ftsQuery) as JournalEntryRow[];
+    } catch (err) {
+      if (!this.isExpectedFtsError(err)) throw err;
+      const like = `%${params.description}%`;
+      rows = this.db.prepare(`
+        SELECT
+          e.id,
+          e.timestamp,
+          e.category,
+          p.name AS project,
+          e.content,
+          e.tags,
+          e.source,
+          e.people,
+          e.refs,
+          e.component
+        FROM entries e
+        LEFT JOIN projects p ON e.project_id = p.id
+        WHERE e.content LIKE ? OR e.component LIKE ? OR p.name LIKE ?
+        ORDER BY e.timestamp DESC
+        LIMIT 100
+      `).all(like, like, like) as JournalEntryRow[];
+    }
+
+    if (rows.length === 0) return [];
+
+    const now = Date.now();
+    const targetProject = params.project?.toLowerCase() ?? null;
+    const targetComponent = params.component?.toLowerCase() ?? null;
+
+    const scored = rows.map((row) => {
+      const entry = this.toJournalEntry(row);
+      const contentLower = entry.content.toLowerCase();
+      const matchCount = searchTerms.filter((term) => contentLower.includes(term)).length;
+      const keywordScore = matchCount * 3;
+
+      const ageDays = (now - new Date(entry.timestamp.replace(" ", "T")).getTime()) / 86400000;
+      const recencyScore = Math.max(0, (90 - ageDays) / 90) * 2;
+
+      const projectScore =
+        targetProject && entry.project?.toLowerCase() === targetProject ? 2 : 0;
+      const componentScore =
+        targetComponent && entry.component?.toLowerCase() === targetComponent ? 1.5 : 0;
+
+      return { entry, score: keywordScore + recencyScore + projectScore + componentScore };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 10).map((s) => s.entry);
+  }
+
   deleteEntry(id: number): boolean {
     const doDelete = this.db.transaction((entryId: number) => {
       const info = this.db.prepare("DELETE FROM entries WHERE id = ?").run(entryId);

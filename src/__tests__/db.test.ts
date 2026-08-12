@@ -288,6 +288,77 @@ describe("JournalDB", () => {
     });
   });
 
+  describe("createProject", () => {
+    it("creates a new project", () => {
+      const db = createDb();
+      const project = db.createProject("billing-service", "Payment billing");
+      expect(project).not.toBeNull();
+      expect(project!.name).toBe("billing-service");
+      expect(project!.description).toBe("Payment billing");
+    });
+
+    it("returns null when project already exists", () => {
+      const db = createDb();
+      db.createProject("billing-service");
+      expect(db.createProject("billing-service")).toBeNull();
+    });
+  });
+
+  describe("editEntry", () => {
+    it("updates provided fields and refreshes search index", () => {
+      const db = createDb();
+      const entry = db.logEntry({
+        content: "Initial content",
+        category: "coding",
+        project: "alpha",
+        tags: ["old"],
+      });
+
+      const updated = db.editEntry(entry.id, {
+        content: "Updated Redis caching fix",
+        tags: ["redis", "cache"],
+      });
+
+      expect(updated).not.toBeNull();
+      expect(updated!.content).toBe("Updated Redis caching fix");
+      expect(updated!.tags).toBe("redis,cache");
+      expect(updated!.project).toBe("alpha");
+
+      const recalled = db.semanticSearch("Redis caching");
+      expect(recalled.some((e) => e.id === entry.id)).toBe(true);
+    });
+
+    it("returns null for missing entry", () => {
+      const db = createDb();
+      expect(db.editEntry(999, { content: "nope" })).toBeNull();
+    });
+  });
+
+  describe("getRelevantContext", () => {
+    it("returns scored entries matching the description", () => {
+      const db = createDb();
+      db.logEntry({
+        content: "Fixed Redis TTL misconfiguration in mobile cache layer",
+        project: "forbes-mobile",
+        component: "cache-layer",
+        timestamp: "2025-07-01 10:00:00",
+      });
+      db.logEntry({
+        content: "Unrelated meeting notes",
+        timestamp: "2025-07-02 10:00:00",
+      });
+
+      const results = db.getRelevantContext({
+        description: "caching bug in mobile app",
+        project: "forbes-mobile",
+        component: "cache-layer",
+      });
+
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].content).toContain("Redis TTL");
+    });
+  });
+
   describe("deleteEntry", () => {
     it("deletes an entry by id", () => {
       const db = createDb();

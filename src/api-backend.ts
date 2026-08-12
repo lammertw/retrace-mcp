@@ -91,6 +91,50 @@ export class ApiBackend implements JournalBackend {
     return this.request<Project[]>("/api/projects", "GET");
   }
 
+  async createProject(name: string, description?: string): Promise<Project | null> {
+    try {
+      return await this.request<Project>("/api/projects", "POST", { name, description });
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("409")) return null;
+      throw err;
+    }
+  }
+
+  async editEntry(): Promise<JournalEntry | null> {
+    throw new Error("edit_entry is not supported in API proxy mode. Connect to the cloud MCP endpoint instead.");
+  }
+
+  async getRelevantContext(params: {
+    description: string;
+    project?: string;
+    component?: string;
+  }): Promise<JournalEntry[]> {
+    const candidates = await this.semanticSearch(params.description, 100);
+    const searchTerms = params.description
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3);
+    if (searchTerms.length === 0) return [];
+
+    const now = Date.now();
+    const targetProject = params.project?.toLowerCase() ?? null;
+    const targetComponent = params.component?.toLowerCase() ?? null;
+
+    const scored = candidates.map((entry) => {
+      const contentLower = entry.content.toLowerCase();
+      const matchCount = searchTerms.filter((term) => contentLower.includes(term)).length;
+      const keywordScore = matchCount * 3;
+      const ageDays = (now - new Date(entry.timestamp.replace(" ", "T")).getTime()) / 86400000;
+      const recencyScore = Math.max(0, (90 - ageDays) / 90) * 2;
+      const projectScore = targetProject && entry.project?.toLowerCase() === targetProject ? 2 : 0;
+      const componentScore = targetComponent && entry.component?.toLowerCase() === targetComponent ? 1.5 : 0;
+      return { entry, score: keywordScore + recencyScore + projectScore + componentScore };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 10).map((s) => s.entry);
+  }
+
   async deleteEntry(id: number): Promise<boolean> {
     const res = await fetch(`${this.apiUrl}/api/entries/${id}`, {
       method: "DELETE",

@@ -55,6 +55,34 @@ export class LocalBackend implements JournalBackend {
     return this.db.listProjects();
   }
 
+  async createProject(name: string, description?: string): Promise<Project | null> {
+    return this.db.createProject(name, description);
+  }
+
+  async editEntry(
+    id: number,
+    params: Partial<{
+      content: string;
+      category: string;
+      project: string;
+      tags: string[];
+      people: string[];
+      refs: string[];
+      component: string;
+      source: string;
+    }>
+  ): Promise<JournalEntry | null> {
+    return this.db.editEntry(id, params);
+  }
+
+  async getRelevantContext(params: {
+    description: string;
+    project?: string;
+    component?: string;
+  }): Promise<JournalEntry[]> {
+    return this.db.getRelevantContext(params);
+  }
+
   async deleteEntry(id: number): Promise<boolean> {
     return this.db.deleteEntry(id);
   }

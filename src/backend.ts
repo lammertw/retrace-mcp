@@ -36,6 +36,28 @@ export interface JournalBackend {
 
   listProjects(): Promise<Project[]>;
 
+  createProject(name: string, description?: string): Promise<Project | null>;
+
+  editEntry(
+    id: number,
+    params: Partial<{
+      content: string;
+      category: string;
+      project: string;
+      tags: string[];
+      people: string[];
+      refs: string[];
+      component: string;
+      source: string;
+    }>
+  ): Promise<JournalEntry | null>;
+
+  getRelevantContext(params: {
+    description: string;
+    project?: string;
+    component?: string;
+  }): Promise<JournalEntry[]>;
+
   deleteEntry(id: number): Promise<boolean>;
 
   getInsights(params: InsightsParams): Promise<InsightsResult>;

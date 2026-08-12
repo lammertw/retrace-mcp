@@ -255,7 +255,7 @@ server.tool(
 
 server.tool(
   "list_projects",
-  "List all projects that have been logged in the journal.",
+  "List all projects that have been logged in the journal. Call this before log_entry to find the right project name, or to check if a project already exists before creating one.",
   {},
   { title: "List Projects", readOnlyHint: true },
   async () => {
@@ -268,6 +268,32 @@ server.tool(
             projects.length === 0
               ? "No projects logged yet."
               : projects.map(p => `- ${p.name}${p.description ? `: ${p.description}` : ""} (created ${p.created_at})`).join("\n"),
+        },
+      ],
+    };
+  }
+);
+
+server.tool(
+  "create_project",
+  `Create a new project. Only call this when:
+1. The work is clearly related to a specific project (coding, debugging, deploying, etc.)
+2. You've checked list_projects and no matching project exists.
+Do NOT create projects for one-off tasks like system maintenance, general learning, etc.`,
+  {
+    name: z.string().describe("Short project name (e.g. 'retrace-mcp', 'billing-service')"),
+    description: z.string().optional().describe("Brief description of what this project is about"),
+  },
+  { title: "Create Project", readOnlyHint: false, destructiveHint: false },
+  async (params) => {
+    const project = await backend.createProject(params.name, params.description);
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: project
+            ? `Created project "${params.name}" (id: ${project.id}). You can now use this name in log_entry.`
+            : `Project "${params.name}" already exists. Use it directly in log_entry.`,
         },
       ],
     };
@@ -292,6 +318,38 @@ server.tool(
             : `Entry #${params.id} not found.`,
         },
       ],
+    };
+  }
+);
+
+server.tool(
+  "edit_entry",
+  "Edit an existing journal entry by its ID. Only provided fields are updated; omitted fields remain unchanged.",
+  {
+    id: z.number().describe("Entry ID to edit (the # shown in query results)"),
+    content: z.string().optional().describe("Updated content"),
+    category: z
+      .enum(["coding", "debugging", "reviewing", "deploying", "meeting", "research", "planning", "general"])
+      .optional()
+      .describe("Updated category"),
+    project: z.string().optional().describe("Updated project name"),
+    tags: z.array(z.string()).optional().describe("Updated tags (replaces existing)"),
+    people: z.array(z.string()).optional().describe("Updated people (replaces existing)"),
+    refs: z.array(z.string()).optional().describe("Updated refs (replaces existing)"),
+    component: z.string().optional().describe("Updated component"),
+  },
+  { title: "Edit Entry", readOnlyHint: false, destructiveHint: false },
+  async (params) => {
+    const { id, ...updates } = params;
+    const entry = await backend.editEntry(id, updates);
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: entry ? `Updated entry #${id}.` : `Entry #${id} not found.`,
+        },
+      ],
+      ...(entry ? {} : { isError: true }),
     };
   }
 );
@@ -385,6 +443,40 @@ Requires at least 20 entries in the analysis window. Defaults to the last 30 day
         {
           type: "text" as const,
           text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  }
+);
+
+server.tool(
+  "get_relevant_context",
+  `Surface relevant past work entries based on what you're currently working on. Call this at the start of a task or when you detect a problem that may overlap with past work — e.g. debugging a caching issue, designing an auth flow, or working on a component you've touched before.
+
+Returns up to 10 past entries ranked by combined score: keyword match (3×), recency (2×), same project (2×), same component (1.5×).
+
+Use this proactively — don't wait for the user to ask for history.`,
+  {
+    description: z.string().describe("What the user is working on or asking about — used to find keyword matches in past entries"),
+    project: z.string().optional().describe("Current project name if known — boosts entries from the same project"),
+    component: z.string().optional().describe("Current component or service if known — boosts entries from the same component"),
+  },
+  { title: "Get Relevant Context", readOnlyHint: true },
+  async (params) => {
+    const entries = await backend.getRelevantContext(params);
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text:
+            entries.length === 0
+              ? "No relevant past entries found."
+              : entries
+                  .map(
+                    (e) =>
+                      `[#${e.id}] ${e.timestamp} [${e.category}]${e.project ? ` (${e.project})` : ""}${e.component ? ` [${e.component}]` : ""}: ${e.content}${e.people ? ` | People: ${e.people}` : ""}${e.refs ? ` | Refs: ${e.refs}` : ""}${e.tags ? ` | Tags: ${e.tags}` : ""}`
+                  )
+                  .join("\n"),
         },
       ],
     };
